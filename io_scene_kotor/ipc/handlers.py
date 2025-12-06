@@ -959,14 +959,12 @@ def _handle_add_door_hook(params: dict) -> str | None:
     obj["kotor_door"] = door
 
     # Set orientation
-    if IN_BLENDER:
-        import mathutils
-        obj.rotation_quaternion = (
-            orientation["w"],
-            orientation["x"],
-            orientation["y"],
-            orientation["z"],
-        )
+    obj.rotation_quaternion = (
+        orientation["w"],
+        orientation["x"],
+        orientation["y"],
+        orientation["z"],
+    )
 
     # Add to appropriate collection
     collection = _get_or_create_collection("Door Hooks")

@@ -74,11 +74,13 @@ class SceneMonitor:
         try:
             bpy.app.timers.unregister(self._check_selection)
         except ValueError:
+            # Timer may already be unregistered (e.g., Blender shutting down)
             pass
 
         try:
             bpy.app.timers.unregister(self._check_materials)
         except ValueError:
+            # Timer may already be unregistered (e.g., Blender shutting down)
             pass
 
         if IN_BLENDER:
@@ -189,6 +191,7 @@ class SceneMonitor:
                 try:
                     selected_runtime_ids.append(int(runtime_id))
                 except (TypeError, ValueError):
+                    # Ignore objects with malformed runtime ids; selection list still valid
                     pass
 
         self._server.send_event(
@@ -227,6 +230,7 @@ class SceneMonitor:
             try:
                 payload["runtime_id"] = int(runtime_id)
             except (TypeError, ValueError):
+                # Ignore invalid runtime id so transform event still emits
                 pass
         self._server.send_event("transform_changed", payload)
 
@@ -240,6 +244,7 @@ class SceneMonitor:
             try:
                 payload["runtime_id"] = int(runtime_id)
             except (TypeError, ValueError):
+                # Ignore invalid runtime id so instance update still emits
                 pass
         self._server.send_event("instance_updated", payload)
 
@@ -492,7 +497,8 @@ if IN_BLENDER:
                     try:
                         runtime_ids.append(int(runtime_id))
                     except (TypeError, ValueError):
-                        pass
+                        # Surface invalid runtime ids to the user but continue building payload
+                        self.report({"WARNING"}, f"Object '{name}' has invalid kotor_runtime_id: {runtime_id!r}")
 
             server.send_event(
                 "context_menu_requested",
