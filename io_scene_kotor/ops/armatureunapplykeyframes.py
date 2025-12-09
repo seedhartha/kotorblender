@@ -20,7 +20,7 @@ import bpy
 
 from ..constants import Classification
 from ..scene import armature
-from ..utils import is_mdl_root, is_skin_mesh, find_objects
+from ..utils import find_objects, is_mdl_root, is_skin_mesh
 
 
 class KB_OT_armature_unapply_keyframes(bpy.types.Operator):

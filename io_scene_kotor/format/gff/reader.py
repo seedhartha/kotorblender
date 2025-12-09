@@ -19,7 +19,6 @@
 from struct import pack, unpack
 
 from ..binreader import BinaryReader
-
 from .types import *
 
 

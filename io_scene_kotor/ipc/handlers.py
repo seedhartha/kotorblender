@@ -10,20 +10,32 @@ within Blender, including instances, rooms, layout elements, and materials.
 from __future__ import annotations
 
 import math
-import tempfile
+
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from io_scene_kotor.ipc.server import IPCServer
+    from bpy.types import Collection, Object
+
+    from io_scene_kotor.ipc.server import IPCServer  # type: ignore[import-not-found, note]
 
 # Try to import bpy
 try:
     import bpy
-    import mathutils
+
+    from bpy import context as bpy_context, data as bpy_data
+
     IN_BLENDER = True
 except ImportError:
     IN_BLENDER = False
+    if TYPE_CHECKING:
+        import bpy
+
+        from bpy import context as bpy_context, data as bpy_data
+
+
+if TYPE_CHECKING:
+    from typing import Any
 
 
 def register_handlers(server: IPCServer):
@@ -90,8 +102,8 @@ def load_module_from_serialized_data(
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete()
+    bpy.ops.object.select_all(action="SELECT")  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
+    bpy.ops.object.delete()  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
 
     module_collection = _get_or_create_collection(f"Module: {module_root}")
     rooms_collection = _get_or_create_collection("Rooms", parent=module_collection)
@@ -112,24 +124,25 @@ def load_module_from_serialized_data(
         "cameras",
     ]:
         for instance_data in git_data.get(instance_type, []):
+            assert instances_collection is not None, "instances collection is somehow None"
             obj_name = _load_instance(instance_data, installation_path, instances_collection)
             _notify_instance_added(obj_name, instance_data)
 
-    bpy.context.scene["kotor_module_root"] = module_root
-    bpy.context.scene["kotor_installation_path"] = installation_path
+    bpy_context.scene["kotor_module_root"] = module_root  # pyright: ignore[reportOptionalSubscript, reportOptionalMemberAccess]
+    bpy_context.scene["kotor_installation_path"] = installation_path  # pyright: ignore[reportOptionalSubscript, reportOptionalMemberAccess]
     return True
 
 
-def _handle_load_module(params: dict) -> bool:
+def _handle_load_module(params: dict[str, Any]) -> bool:
     """Load a module into Blender via IPC command."""
-    lyt_data = params.get("lyt", {})
-    git_data = params.get("git", {})
-    installation_path = params.get("installation_path", "")
-    module_root = params.get("module_root", "")
+    lyt_data: dict[str, Any] = params.get("lyt", {})
+    git_data: dict[str, Any] = params.get("git", {})
+    installation_path: str = params.get("installation_path", "")
+    module_root: str = params.get("module_root", "")
     return load_module_from_serialized_data(lyt_data, git_data, installation_path, module_root)
 
 
-def _handle_unload_module(params: dict) -> bool:
+def _handle_unload_module(params: dict[str, Any]) -> bool:
     """Unload the current module."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
@@ -138,10 +151,10 @@ def _handle_unload_module(params: dict) -> bool:
     bpy.ops.object.delete()
 
     # Clean up custom properties
-    if "kotor_module_root" in bpy.context.scene:
-        del bpy.context.scene["kotor_module_root"]
-    if "kotor_installation_path" in bpy.context.scene:
-        del bpy.context.scene["kotor_installation_path"]
+    if "kotor_module_root" in bpy_context.scene:  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
+        del bpy_context.scene["kotor_module_root"]  # pyright: ignore[reportOptionalMemberAccess, reportOptionalSubscript]
+    if "kotor_installation_path" in bpy_context.scene:  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
+        del bpy_context.scene["kotor_installation_path"]  # pyright: ignore[reportOptionalMemberAccess, reportOptionalSubscript]
 
     return True
 
@@ -151,8 +164,8 @@ def _load_room(room_data: dict, installation_path: str, collection) -> str | Non
 
     Returns the Blender object name if successful.
     """
-    model_name = room_data.get("model", "")
-    position = room_data.get("position", {"x": 0, "y": 0, "z": 0})
+    model_name: str = room_data.get("model", "")
+    position: dict[str, float] = room_data.get("position", {"x": 0, "y": 0, "z": 0})
 
     if not model_name:
         return None
@@ -165,11 +178,11 @@ def _load_room(room_data: dict, installation_path: str, collection) -> str | Non
         mdl_path = _find_model_file(model_name, installation_path)
         if mdl_path and mdl_path.exists():
             # Import the model
-            mdl_io.load_mdl(str(mdl_path))
+            mdl_io.load_mdl(operator=None, options=None, filepath=str(mdl_path))
 
             # Position the model
-            if model_name in bpy.data.objects:
-                obj = bpy.data.objects[model_name]
+            if model_name in bpy_data.objects:
+                obj: Object = bpy_data.objects[model_name]
                 obj.location = (position["x"], position["y"], position["z"])
 
                 # Move to collection
@@ -195,36 +208,41 @@ def _load_room(room_data: dict, installation_path: str, collection) -> str | Non
     )
 
 
-def _load_instance(instance_data: dict, installation_path: str, collection) -> str | None:
+def _load_instance(
+    instance_data: dict[str, Any],
+    installation_path: str,
+    collection: Collection,
+) -> str | None:
     """Load a GIT instance into Blender.
 
     Returns the Blender object name if successful.
     """
-    instance_type = instance_data.get("type", "")
-    position = instance_data.get("position", {"x": 0, "y": 0, "z": 0})
-    resref = instance_data.get("resref", "")
-    runtime_id = instance_data.get("runtime_id")
+    instance_type: str = instance_data.get("type", "")
+    position: dict[str, float] = instance_data.get("position", {"x": 0, "y": 0, "z": 0})
+    resref: str = instance_data.get("resref", "")
+    runtime_id: Any = instance_data.get("runtime_id")
 
     # Determine object name
-    obj_name = f"{instance_type}_{resref}" if resref else instance_type
+    obj_name: str = f"{instance_type}_{resref}" if resref else instance_type
 
     # Try to load actual model for creatures, placeables, doors
     if instance_type in ("GITCreature", "GITPlaceable", "GITDoor") and resref:
-        model_name = _get_instance_model(instance_type, resref, installation_path)
+        model_name: str | None = _get_instance_model(instance_type, resref, installation_path)
         if model_name:
             try:
                 from io_scene_kotor.io import mdl as mdl_io
+
                 mdl_path = _find_model_file(model_name, installation_path)
                 if mdl_path and mdl_path.exists():
-                    mdl_io.load_mdl(str(mdl_path))
+                    mdl_io.load_mdl(operator=None, options=None, filepath=str(mdl_path))
 
-                    if model_name in bpy.data.objects:
-                        obj = bpy.data.objects[model_name]
+                    if model_name in bpy_data.objects:
+                        obj: Object = bpy_data.objects[model_name]
                         obj.name = obj_name  # Rename to instance name
                         obj.location = (position["x"], position["y"], position["z"])
 
                         # Set rotation
-                        bearing = instance_data.get("bearing", 0.0)
+                        bearing: float = instance_data.get("bearing", 0.0)
                         obj.rotation_euler = (0, 0, bearing)
 
                         # Move to collection
@@ -244,7 +262,7 @@ def _load_instance(instance_data: dict, installation_path: str, collection) -> s
 
     # Create appropriate representation based on type
     if instance_type in ("GITTrigger", "GITEncounter"):
-        created = _create_geometry_object(obj_name, instance_data, collection)
+        created: str | None = _create_geometry_object(obj_name, instance_data, collection)
         _tag_runtime_id(created, runtime_id)
         return created
     else:
@@ -259,9 +277,9 @@ def _load_instance(instance_data: dict, installation_path: str, collection) -> s
         return created
 
 
-def _tag_runtime_id(obj_name: str | None, runtime_id: Any):
+def _tag_runtime_id(obj_name: str | None, runtime_id: Any) -> None:
     """Attach a client-provided runtime ID to a Blender object for IPC callbacks.
-    
+
     The runtime ID is an optional identifier provided by the client to track
     objects across IPC operations. It is stored as a custom property on the
     Blender object.
@@ -269,13 +287,13 @@ def _tag_runtime_id(obj_name: str | None, runtime_id: Any):
     if obj_name is None or runtime_id is None or not IN_BLENDER:
         return
     try:
-        obj = bpy.data.objects[obj_name]
+        obj: Object = bpy_data.objects[obj_name]
         obj["kotor_runtime_id"] = int(runtime_id)
     except (KeyError, ValueError, TypeError):
         pass
 
 
-def _notify_instance_added(obj_name: str | None, instance_data: dict):
+def _notify_instance_added(obj_name: str | None, instance_data: dict[str, Any]) -> None:
     """Emit an instance_added event so external tools can build name/runtime mappings."""
     if obj_name is None:
         return
@@ -283,9 +301,9 @@ def _notify_instance_added(obj_name: str | None, instance_data: dict):
         from io_scene_kotor.ipc.server import get_server
     except ImportError:
         return
-    server = get_server()
+    server: IPCServer | None = get_server()
     if server:
-        payload = {
+        payload: dict[str, Any] = {
             "name": obj_name,
             "instance": instance_data,
         }
@@ -299,67 +317,66 @@ def _notify_instance_added(obj_name: str | None, instance_data: dict):
 # =============================================================================
 
 
-def _handle_add_instance(params: dict) -> str | None:
+def _handle_add_instance(params: dict[str, Any]) -> str | None:
     """Add a GIT instance to the scene."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    instance_data = params.get("instance", {})
+    instance_data: dict[str, Any] = params.get("instance", {})
     if not instance_data:
         return None
 
     # Get installation path from scene
-    installation_path = bpy.context.scene.get("kotor_installation_path", "")
+    installation_path: str = bpy_context.scene.get("kotor_installation_path", "")  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
 
     # Get or create instances collection
-    instances_collection = _get_or_create_collection("Instances")
+    instances_collection: Collection | None = _get_or_create_collection("Instances")
+    if instances_collection is None:
+        return None
 
     return _load_instance(instance_data, installation_path, instances_collection)
 
 
-def _handle_remove_instance(params: dict) -> bool:
+def _handle_remove_instance(params: dict[str, Any]) -> bool:
     """Remove a GIT instance from the scene."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obj_name = params.get("name", "")
-    if not obj_name or obj_name not in bpy.data.objects:
+    obj_name: str = params.get("name", "")
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
-    bpy.data.objects.remove(obj, do_unlink=True)
+    obj: Object = bpy_data.objects[obj_name]
+    bpy_data.objects.remove(obj, do_unlink=True)
     return True
 
 
-def _handle_update_instance(params: dict) -> bool:
+def _handle_update_instance(params: dict[str, Any]) -> bool:
     """Update instance properties."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obj_name = params.get("name", "")
-    properties = params.get("properties", {})
+    obj_name: str = params.get("name", "")
+    properties: dict[str, Any] = params.get("properties", {})
 
-    if not obj_name or obj_name not in bpy.data.objects:
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
+    obj: Object = bpy_data.objects[obj_name]
 
     # Update position
     if "position" in properties:
-        pos = properties["position"]
-        obj.location = (pos.get("x", obj.location.x),
-                       pos.get("y", obj.location.y),
-                       pos.get("z", obj.location.z))
+        pos: dict[str, float] = properties["position"]
+        obj.location = (pos.get("x", obj.location.x), pos.get("y", obj.location.y), pos.get("z", obj.location.z))
 
     # Update rotation
     if "bearing" in properties:
         obj.rotation_euler = (0, 0, properties["bearing"])
 
     if "orientation" in properties:
-        ori = properties["orientation"]
-        obj.rotation_quaternion = mathutils.Quaternion(
-            (ori.get("w", 1), ori.get("x", 0), ori.get("y", 0), ori.get("z", 0))
-        )
+        import mathutils
+        ori: dict[str, float] = properties["orientation"]
+        obj.rotation_quaternion = mathutils.Quaternion((ori.get("w", 1), ori.get("x", 0), ori.get("y", 0), ori.get("z", 0)))
 
     # Update custom properties
     for key, value in properties.items():
@@ -369,34 +386,34 @@ def _handle_update_instance(params: dict) -> bool:
     return True
 
 
-def _handle_select_instances(params: dict) -> bool:
+def _handle_select_instances(params: dict[str, Any]) -> bool:
     """Select instances in Blender."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    names = params.get("names", [])
+    names: list[str] = params.get("names", [])
 
     # Deselect all
-    bpy.ops.object.select_all(action="DESELECT")
+    bpy.ops.object.select_all(action="DESELECT")  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
 
     # Select specified objects
     for name in names:
-        if name in bpy.data.objects:
-            bpy.data.objects[name].select_set(True)
+        if name in bpy_data.objects:
+            bpy_data.objects[name].select_set(True)
 
     # Set active object
-    if names and names[0] in bpy.data.objects:
-        bpy.context.view_layer.objects.active = bpy.data.objects[names[0]]
+    if names and names[0] in bpy_data.objects and bpy_context.view_layer is not None:
+        bpy_context.view_layer.objects.active = bpy_data.objects[names[0]]
 
     return True
 
 
-def _handle_get_selection(params: dict) -> list[str]:
+def _handle_get_selection(params: dict[str, Any]) -> list[str]:
     """Get currently selected objects."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    return [obj.name for obj in bpy.context.selected_objects]
+    return [obj.name for obj in bpy_context.selected_objects]
 
 
 # =============================================================================
@@ -404,50 +421,50 @@ def _handle_get_selection(params: dict) -> list[str]:
 # =============================================================================
 
 
-def _handle_add_room(params: dict) -> str | None:
+def _handle_add_room(params: dict[str, Any]) -> str | None:
     """Add a room to the layout."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    room_data = params.get("room", {})
-    installation_path = bpy.context.scene.get("kotor_installation_path", "")
-    rooms_collection = _get_or_create_collection("Rooms")
+    room_data: dict[str, Any] = params.get("room", {})
+    installation_path: str = bpy_context.scene.get("kotor_installation_path", "") if bpy_context.scene is not None else ""
+    rooms_collection: Collection | None = _get_or_create_collection("Rooms")
+    if rooms_collection is None:
+        return None
 
     return _load_room(room_data, installation_path, rooms_collection)
 
 
-def _handle_remove_room(params: dict) -> bool:
+def _handle_remove_room(params: dict[str, Any]) -> bool:
     """Remove a room from the layout."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obj_name = params.get("name", "")
-    if not obj_name or obj_name not in bpy.data.objects:
+    obj_name: str = params.get("name", "")
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
-    bpy.data.objects.remove(obj, do_unlink=True)
+    obj: Object = bpy_data.objects[obj_name]
+    bpy_data.objects.remove(obj, do_unlink=True)
     return True
 
 
-def _handle_update_room(params: dict) -> bool:
+def _handle_update_room(params: dict[str, Any]) -> bool:
     """Update room properties."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obj_name = params.get("name", "")
-    properties = params.get("properties", {})
+    obj_name: str = params.get("name", "")
+    properties: dict[str, Any] = params.get("properties", {})
 
-    if not obj_name or obj_name not in bpy.data.objects:
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
+    obj: Object = bpy_data.objects[obj_name]
 
     if "position" in properties:
-        pos = properties["position"]
-        obj.location = (pos.get("x", obj.location.x),
-                       pos.get("y", obj.location.y),
-                       pos.get("z", obj.location.z))
+        pos: dict[str, float] = properties["position"]
+        obj.location = (pos.get("x", obj.location.x), pos.get("y", obj.location.y), pos.get("z", obj.location.z))
 
     return True
 
@@ -457,48 +474,56 @@ def _handle_update_room(params: dict) -> bool:
 # =============================================================================
 
 
-def _handle_save_changes(params: dict) -> dict:
+def _handle_save_changes(params: dict[str, Any]) -> dict[str, Any]:
     """Export modified data from Blender."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    lyt_data = {"rooms": [], "doorhooks": [], "tracks": [], "obstacles": []}
-    git_data = {
-        "creatures": [], "doors": [], "placeables": [],
-        "waypoints": [], "triggers": [], "encounters": [],
-        "sounds": [], "stores": [], "cameras": [],
+    lyt_data: dict[str, Any] = {"rooms": [], "doorhooks": [], "tracks": [], "obstacles": []}
+    git_data: dict[str, Any] = {
+        "creatures": [],
+        "doors": [],
+        "placeables": [],
+        "waypoints": [],
+        "triggers": [],
+        "encounters": [],
+        "sounds": [],
+        "stores": [],
+        "cameras": [],
     }
 
-    for obj in bpy.data.objects:
+    for obj in bpy_data.objects:
         kotor_type = obj.get("kotor_type", "")
 
         if kotor_type == "room":
-            lyt_data["rooms"].append({
-                "model": obj.get("kotor_model", obj.name),
-                "position": {
-                    "x": obj.location.x,
-                    "y": obj.location.y,
-                    "z": obj.location.z,
-                },
-            })
+            lyt_data["rooms"].append(
+                {
+                    "model": obj.get("kotor_model", obj.name),
+                    "position": {
+                        "x": obj.location.x,
+                        "y": obj.location.y,
+                        "z": obj.location.z,
+                    },
+                }
+            )
 
         elif kotor_type.startswith("GIT"):
-            instance_data = _extract_instance_data(obj)
+            instance_data: dict[str, Any] | None = _extract_instance_data(obj)
             if instance_data:
-                type_key = kotor_type.replace("GIT", "").lower() + "s"
+                type_key: str = kotor_type.replace("GIT", "").lower() + "s"
                 if type_key in git_data:
                     git_data[type_key].append(instance_data)
 
     return {"lyt": lyt_data, "git": git_data}
 
 
-def _extract_instance_data(obj) -> dict | None:
+def _extract_instance_data(obj: Object) -> dict[str, Any] | None:
     """Extract instance data from a Blender object."""
-    kotor_type = obj.get("kotor_type", "")
+    kotor_type: str = obj.get("kotor_type", "")
     if not kotor_type.startswith("GIT"):
         return None
 
-    data = {
+    data: dict[str, Any] = {
         "type": kotor_type,
         "position": {
             "x": obj.location.x,
@@ -516,7 +541,7 @@ def _extract_instance_data(obj) -> dict | None:
             "z": obj.rotation_quaternion.z,
             "w": obj.rotation_quaternion.w,
         }
-        data["fov"] = obj.get("kotor_fov", 55.0)
+        data["fov"] = float(obj.get("kotor_fov", 55.0))
     else:
         # Most instances have resref and bearing
         data["resref"] = obj.get("kotor_resref", "")
@@ -529,21 +554,24 @@ def _extract_instance_data(obj) -> dict | None:
     return data
 
 
-def _extract_geometry(obj) -> list[dict]:
+def _extract_geometry(obj: Object) -> list[dict[str, float]]:
     """Extract geometry vertices from a mesh object."""
-    geometry = []
+    geometry: list[dict[str, float]] = []
 
     if obj.type == "MESH" and obj.data:
         mesh = obj.data
         world_matrix = obj.matrix_world
 
+        assert isinstance(mesh, bpy.types.Mesh), f"mesh was not a bpy.types.Mesh, instead was {mesh.__class__.__name__} ({repr(mesh)})"
         for vertex in mesh.vertices:
             world_co = world_matrix @ vertex.co
-            geometry.append({
-                "x": world_co.x,
-                "y": world_co.y,
-                "z": world_co.z,
-            })
+            geometry.append(
+                {
+                    "x": world_co.x,
+                    "y": world_co.y,
+                    "z": world_co.z,
+                }
+            )
 
     return geometry
 
@@ -553,7 +581,7 @@ def _extract_geometry(obj) -> list[dict]:
 # =============================================================================
 
 
-def _handle_import_mdl(params: dict) -> str | None:
+def _handle_import_mdl(params: dict[str, Any]) -> str | None:
     """Import an MDL file."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
@@ -564,11 +592,12 @@ def _handle_import_mdl(params: dict) -> str | None:
 
     try:
         from io_scene_kotor.io import mdl as mdl_io
-        mdl_io.load_mdl(path)
+
+        mdl_io.load_mdl(operator=None, filepath=path, options=None)
 
         # Return the name of the imported object
         model_name = Path(path).stem
-        if model_name in bpy.data.objects:
+        if model_name in bpy_data.objects:
             return model_name
     except Exception as e:
         print(f"[kotorblender IPC] Error importing MDL: {e}")
@@ -593,10 +622,12 @@ def _handle_export_mdl(params: dict) -> bool:
         # Select the object if specified
         if obj_name and obj_name in bpy.data.objects:
             bpy.ops.object.select_all(action="DESELECT")
-            bpy.data.objects[obj_name].select_set(True)
-            bpy.context.view_layer.objects.active = bpy.data.objects[obj_name]
+            bpy_data.objects[obj_name].select_set(True)
+            if bpy_context.view_layer is not None:
+                bpy_context.view_layer.objects.active = bpy_data.objects[obj_name]
 
-        mdl_io.save_mdl(path)
+        mdl_io.save_mdl(operator=None, filepath=path, options=None)
+
         return True
     except Exception as e:
         print(f"[kotorblender IPC] Error exporting MDL: {e}")
@@ -621,8 +652,8 @@ def _get_or_create_collection(name: str, parent=None):
 
     if parent is not None:
         parent.children.link(collection)
-    else:
-        bpy.context.scene.collection.children.link(collection)
+    elif bpy_context.scene is not None:
+        bpy_context.scene.collection.children.link(collection)
 
     return collection
 
@@ -671,7 +702,8 @@ def _create_placeholder(
 
     # Create empty with appropriate display type
     bpy.ops.object.empty_add(type="SPHERE", location=position)
-    obj = bpy.context.active_object
+    obj = bpy_context.active_object
+    assert obj is not None
     obj.name = name
     obj.empty_display_size = _get_display_size_for_type(obj_type)
 
@@ -718,8 +750,7 @@ def _create_geometry_object(
     position = instance_data.get("position", {"x": 0, "y": 0, "z": 0})
 
     if not geometry:
-        return _create_placeholder(name, (position["x"], position["y"], position["z"]),
-                                   instance_data.get("type", ""), collection, instance_data)
+        return _create_placeholder(name, (position["x"], position["y"], position["z"]), instance_data.get("type", ""), collection, instance_data)
 
     # Create mesh from geometry
     verts = [(g["x"], g["y"], g["z"]) for g in geometry]
@@ -730,11 +761,11 @@ def _create_geometry_object(
         for i in range(1, len(verts) - 1):
             faces.append((0, i, i + 1))
 
-    mesh = bpy.data.meshes.new(name)
+    mesh = bpy_data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.update()
 
-    obj = bpy.data.objects.new(name, mesh)
+    obj = bpy_data.objects.new(name, mesh)
     obj.location = (position["x"], position["y"], position["z"])
 
     # Set custom properties
@@ -747,7 +778,7 @@ def _create_geometry_object(
     return obj.name
 
 
-def _store_instance_properties(obj, instance_data: dict):
+def _store_instance_properties(obj, instance_data: dict[str, Any]):
     """Store instance properties as custom properties on the object."""
     for key, value in instance_data.items():
         if key not in ("type", "position", "geometry"):
@@ -756,6 +787,7 @@ def _store_instance_properties(obj, instance_data: dict):
             elif isinstance(value, dict):
                 # Store dicts as JSON string
                 import json
+
                 obj[f"kotor_{key}"] = json.dumps(value)
 
 
@@ -764,7 +796,7 @@ def _store_instance_properties(obj, instance_data: dict):
 # =============================================================================
 
 
-def _handle_set_visibility(params: dict) -> bool:
+def _handle_set_visibility(params: dict[str, Any]) -> bool:
     """Set visibility of an instance type."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
@@ -790,7 +822,7 @@ def _handle_set_visibility(params: dict) -> bool:
         return False
 
     # Set visibility for all objects of this type
-    for obj in bpy.data.objects:
+    for obj in bpy_data.objects:
         if obj.get("kotor_type") == kotor_type:
             obj.hide_viewport = not visible
             obj.hide_render = not visible
@@ -798,21 +830,21 @@ def _handle_set_visibility(params: dict) -> bool:
     return True
 
 
-def _handle_set_render_settings(params: dict) -> bool:
+def _handle_set_render_settings(params: dict[str, Any]) -> bool:
     """Update render settings."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
     # Store settings in scene custom properties
-    scene = bpy.context.scene
+    scene = bpy_context.scene
 
     if "backface_culling" in params:
-        scene["kotor_backface_culling"] = bool(params["backface_culling"])
+        scene["kotor_backface_culling"] = bool(params["backface_culling"])  # pyright: ignore[reportOptionalSubscript]
     if "use_lightmap" in params:
-        scene["kotor_use_lightmap"] = bool(params["use_lightmap"])
+        scene["kotor_use_lightmap"] = bool(params["use_lightmap"])  # pyright: ignore[reportOptionalSubscript]
     if "show_cursor" in params:
         show_cursor = bool(params["show_cursor"])
-        scene["kotor_show_cursor"] = show_cursor
+        scene["kotor_show_cursor"] = show_cursor  # pyright: ignore[reportOptionalSubscript]
         _update_cursor_visibility(show_cursor)
 
     return True
@@ -824,16 +856,16 @@ def _update_cursor_visibility(show: bool):
         return
 
     cursor_obj_name = "KotOR_Cursor"
-    cursor_obj = bpy.data.objects.get(cursor_obj_name)
+    cursor_obj = bpy_data.objects.get(cursor_obj_name)
 
     if show:
         if cursor_obj is None:
             # Import cursor model from predefined data
             try:
                 # Try to import from PyKotorGL predefined models
-                import sys
                 import importlib.util
-                
+                import sys
+
                 # Find PyKotorGL path
                 pykotor_gl_path = None
                 for path in sys.path:
@@ -841,35 +873,37 @@ def _update_cursor_visibility(show: bool):
                     if potential.exists():
                         pykotor_gl_path = potential
                         break
-                
+
                 if pykotor_gl_path:
                     spec = importlib.util.spec_from_file_location("predefined_mdl", pykotor_gl_path)
                     if spec and spec.loader:
                         predefined = importlib.util.module_from_spec(spec)
                         spec.loader.exec_module(predefined)
-                        
+
                         # Write cursor MDL/MDX to temp files
                         import tempfile
+
                         with tempfile.NamedTemporaryFile(mode="wb", suffix=".mdl", delete=False) as mdl_file:
                             mdl_file.write(predefined.CURSOR_MDL_DATA)
                             mdl_temp = mdl_file.name
                         with tempfile.NamedTemporaryFile(mode="wb", suffix=".mdx", delete=False) as mdx_file:
                             mdx_file.write(predefined.CURSOR_MDX_DATA)
                             mdx_temp = mdx_file.name
-                        
+
                         # Import using kotorblender
                         from io_scene_kotor.io import mdl as mdl_io
-                        mdl_io.load_mdl(mdl_temp)
-                        
+
+                        mdl_io.load_mdl(operator=None, options=None, filepath=mdl_temp)
+
                         # Find and rename the cursor object
-                        for obj in bpy.data.objects:
+                        for obj in bpy_data.objects:
                             if obj.name.startswith("Cursor") or "cursor" in obj.name.lower():
                                 obj.name = cursor_obj_name
-                                obj.location = bpy.context.scene.cursor.location
+                                obj.location = bpy_context.scene.cursor.location  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
                                 obj["kotor_type"] = "cursor"
                                 cursor_obj = obj
                                 break
-                        
+
                         # Clean up temp files
                         try:
                             Path(mdl_temp).unlink()
@@ -879,16 +913,17 @@ def _update_cursor_visibility(show: bool):
             except Exception as e:
                 print(f"[kotorblender IPC] Error loading cursor model: {e}")
                 # Fallback: create a simple cube as cursor
-                bpy.ops.mesh.primitive_cube_add(size=0.5, location=bpy.context.scene.cursor.location)
-                cursor_obj = bpy.context.active_object
+                bpy.ops.mesh.primitive_cube_add(size=0.5, location=bpy_context.scene.cursor.location)  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
+                cursor_obj = bpy_context.active_object
+                assert cursor_obj is not None, "Cursor object is None"
                 cursor_obj.name = cursor_obj_name
-                cursor_obj["kotor_type"] = "cursor"
-        
+                cursor_obj["kotor_type"] = "cursor"  # pyright: ignore[reportOptionalSubscript]
+
         if cursor_obj:
             cursor_obj.hide_viewport = False
             cursor_obj.hide_render = False
             # Update cursor position to match Blender's 3D cursor
-            cursor_obj.location = bpy.context.scene.cursor.location
+            cursor_obj.location = bpy_context.scene.cursor.location  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
     else:
         if cursor_obj:
             cursor_obj.hide_viewport = True
@@ -906,9 +941,12 @@ def _handle_set_camera_view(params: dict) -> bool:
     z = position.get("z", 0.0)
 
     # Get or create viewport camera
-    if bpy.context.area and bpy.context.area.type == "VIEW_3D":
+    if bpy_context.area and bpy_context.area.type == "VIEW_3D":
         # Set viewport camera location
-        for area in bpy.context.screen.areas:
+        assert bpy_context.screen is not None, "Screen is None"
+        assert bpy_context.screen.areas is not None, "Areas is None"
+        for area in bpy_context.screen.areas:
+            assert area is not None, "Area is None"
             if area.type == "VIEW_3D":
                 for space in area.spaces:
                     if space.type == "VIEW_3D":
@@ -918,6 +956,7 @@ def _handle_set_camera_view(params: dict) -> bool:
                         # Set rotation if provided
                         if "yaw" in params or "pitch" in params:
                             import mathutils
+
                             yaw = params.get("yaw", 0.0)
                             pitch = params.get("pitch", math.pi / 2)
                             # Convert to Blender's view rotation
@@ -936,23 +975,25 @@ def _handle_set_camera_view(params: dict) -> bool:
 # =============================================================================
 
 
-def _handle_add_door_hook(params: dict) -> str | None:
+def _handle_add_door_hook(params: dict[str, Any]) -> str | None:
     """Add a door hook to the layout."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    door_hook_data = params.get("door_hook", {})
-    room = door_hook_data.get("room", "")
-    door = door_hook_data.get("door", "")
-    position = door_hook_data.get("position", {"x": 0, "y": 0, "z": 0})
-    orientation = door_hook_data.get("orientation", {"x": 0, "y": 0, "z": 0, "w": 1})
+    door_hook_data: dict[str, Any] = params.get("door_hook", {})
+    room: str = door_hook_data.get("room", "")
+    door: str = door_hook_data.get("door", "")
+    position: dict[str, float] = door_hook_data.get("position", {"x": 0, "y": 0, "z": 0})
+    orientation: dict[str, float] = door_hook_data.get("orientation", {"x": 0, "y": 0, "z": 0, "w": 1})
 
     # Create empty object for door hook
     bpy.ops.object.empty_add(
         type="ARROWS",
         location=(position["x"], position["y"], position["z"]),
     )
-    obj = bpy.context.active_object
+    obj: Object | None = bpy_context.active_object
+    if obj is None:
+        return None
     obj.name = f"DoorHook_{door}"
     obj["kotor_type"] = "door_hook"
     obj["kotor_room"] = room
@@ -968,7 +1009,8 @@ def _handle_add_door_hook(params: dict) -> str | None:
 
     # Add to appropriate collection
     collection = _get_or_create_collection("Door Hooks")
-    collection.objects.link(obj)
+    if collection:
+        collection.objects.link(obj)
 
     return obj.name
 
@@ -978,54 +1020,60 @@ def _handle_add_track(params: dict) -> str | None:
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    track_data = params.get("track", {})
-    model = track_data.get("model", "")
-    position = track_data.get("position", {"x": 0, "y": 0, "z": 0})
+    track_data: dict[str, Any] = params.get("track", {})
+    model: str = track_data.get("model", "")
+    position: dict[str, float] = track_data.get("position", {"x": 0, "y": 0, "z": 0})
 
     # Create empty object for track
     bpy.ops.object.empty_add(
         type="CUBE",
         location=(position["x"], position["y"], position["z"]),
     )
-    obj = bpy.context.active_object
+    obj: Object | None = bpy_context.active_object
+    if obj is None:
+        return None
     obj.name = f"Track_{model}"
     obj["kotor_type"] = "track"
     obj["kotor_model"] = model
 
     # Add to appropriate collection
     collection = _get_or_create_collection("Tracks")
-    collection.objects.link(obj)
+    if collection:
+        collection.objects.link(obj)
 
     return obj.name
 
 
-def _handle_add_obstacle(params: dict) -> str | None:
+def _handle_add_obstacle(params: dict[str, Any]) -> str | None:
     """Add an obstacle to the layout."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obstacle_data = params.get("obstacle", {})
-    model = obstacle_data.get("model", "")
-    position = obstacle_data.get("position", {"x": 0, "y": 0, "z": 0})
+    obstacle_data: dict[str, Any] = params.get("obstacle", {})
+    model: str = obstacle_data.get("model", "")
+    position: dict[str, float] = obstacle_data.get("position", {"x": 0, "y": 0, "z": 0})
 
     # Create empty object for obstacle
     bpy.ops.object.empty_add(
         type="SPHERE",
         location=(position["x"], position["y"], position["z"]),
     )
-    obj = bpy.context.active_object
+    obj: Object | None = bpy_context.active_object
+    if obj is None:
+        return None
     obj.name = f"Obstacle_{model}"
     obj["kotor_type"] = "obstacle"
     obj["kotor_model"] = model
 
     # Add to appropriate collection
     collection = _get_or_create_collection("Obstacles")
-    collection.objects.link(obj)
+    if collection:
+        collection.objects.link(obj)
 
     return obj.name
 
 
-def _handle_update_door_hook(params: dict) -> bool:
+def _handle_update_door_hook(params: dict[str, Any]) -> bool:
     """Update door hook properties."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
@@ -1033,10 +1081,10 @@ def _handle_update_door_hook(params: dict) -> bool:
     obj_name = params.get("name", "")
     properties = params.get("properties", {})
 
-    if not obj_name or obj_name not in bpy.data.objects:
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
+    obj: Object = bpy_data.objects[obj_name]
 
     if "room" in properties:
         obj["kotor_room"] = properties["room"]
@@ -1044,7 +1092,7 @@ def _handle_update_door_hook(params: dict) -> bool:
         obj["kotor_door"] = properties["door"]
         obj.name = f"DoorHook_{properties['door']}"
     if "position" in properties:
-        pos = properties["position"]
+        pos: dict[str, float] = properties["position"]
         obj.location = (
             pos.get("x", obj.location.x),
             pos.get("y", obj.location.y),
@@ -1054,24 +1102,24 @@ def _handle_update_door_hook(params: dict) -> bool:
     return True
 
 
-def _handle_update_track(params: dict) -> bool:
+def _handle_update_track(params: dict[str, Any]) -> bool:
     """Update track properties."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obj_name = params.get("name", "")
-    properties = params.get("properties", {})
+    obj_name: str = params.get("name", "")
+    properties: dict[str, Any] = params.get("properties", {})
 
-    if not obj_name or obj_name not in bpy.data.objects:
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
+    obj: Object = bpy_data.objects[obj_name]
 
     if "model" in properties:
         obj["kotor_model"] = properties["model"]
         obj.name = f"Track_{properties['model']}"
     if "position" in properties:
-        pos = properties["position"]
+        pos: dict[str, float] = properties["position"]
         obj.location = (
             pos.get("x", obj.location.x),
             pos.get("y", obj.location.y),
@@ -1081,18 +1129,18 @@ def _handle_update_track(params: dict) -> bool:
     return True
 
 
-def _handle_update_obstacle(params: dict) -> bool:
+def _handle_update_obstacle(params: dict[str, Any]) -> bool:
     """Update obstacle properties."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obj_name = params.get("name", "")
-    properties = params.get("properties", {})
+    obj_name: str = params.get("name", "")
+    properties: dict[str, Any] = params.get("properties", {})
 
-    if not obj_name or obj_name not in bpy.data.objects:
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
+    obj: Object = bpy_data.objects[obj_name]
 
     if "model" in properties:
         obj["kotor_model"] = properties["model"]
@@ -1108,17 +1156,17 @@ def _handle_update_obstacle(params: dict) -> bool:
     return True
 
 
-def _handle_remove_lyt_element(params: dict) -> bool:
+def _handle_remove_lyt_element(params: dict[str, Any]) -> bool:
     """Remove a LYT element from the scene."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
-    obj_name = params.get("name", "")
-    if not obj_name or obj_name not in bpy.data.objects:
+    obj_name: str = params.get("name", "")
+    if not obj_name or obj_name not in bpy_data.objects:
         return False
 
-    obj = bpy.data.objects[obj_name]
-    bpy.data.objects.remove(obj, do_unlink=True)
+    obj: Object = bpy_data.objects[obj_name]
+    bpy_data.objects.remove(obj, do_unlink=True)
     return True
 
 
@@ -1127,32 +1175,32 @@ def _handle_remove_lyt_element(params: dict) -> bool:
 # =============================================================================
 
 
-def _handle_undo(params: dict) -> bool:
+def _handle_undo(params: dict[str, Any]) -> bool:
     """Handle undo command."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
     # Use Blender's undo system
     try:
-        bpy.ops.ed.undo()
+        bpy.ops.ed.undo()  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
         return True
     except RuntimeError:
         return False
 
 
-def _handle_redo(params: dict) -> bool:
+def _handle_redo(params: dict[str, Any]) -> bool:
     """Handle redo command."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
 
     try:
-        bpy.ops.ed.redo()
+        bpy.ops.ed.redo()  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
         return True
     except RuntimeError:
         return False
 
 
-def _handle_get_undo_stack(params: dict) -> dict:
+def _handle_get_undo_stack(params: dict[str, Any]) -> dict[str, bool]:
     """Get info about undo/redo availability."""
     if not IN_BLENDER:
         raise RuntimeError("Not running in Blender")
@@ -1162,4 +1210,3 @@ def _handle_get_undo_stack(params: dict) -> dict:
         "can_undo": True,  # Blender always allows undo if there's history
         "can_redo": True,
     }
-

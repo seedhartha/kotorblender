@@ -18,7 +18,7 @@
 
 import bpy
 
-from ...utils import is_mdl_root, is_skin_mesh, find_objects
+from ...utils import find_objects, is_mdl_root, is_skin_mesh
 
 
 class KB_PT_animations(bpy.types.Panel):

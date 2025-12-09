@@ -21,9 +21,9 @@ import os
 
 from mathutils import Vector
 
+from ...aabb import generate_tree
 from ...constants import NodeType
 from ...utils import is_not_null
-from ...aabb import generate_tree
 from ..binwriter import BinaryWriter
 from .types import *
 

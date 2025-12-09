@@ -19,9 +19,8 @@
 import math
 import re
 
-from ..constants import DummyType, ANIM_PADDING, NULL
-from ..utils import find_object, time_to_frame, frame_to_time
-
+from ..constants import ANIM_PADDING, NULL, DummyType
+from ..utils import find_object, frame_to_time, time_to_frame
 from .animnode import AnimationNode
 
 

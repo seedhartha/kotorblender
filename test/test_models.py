@@ -1,11 +1,14 @@
+from __future__ import annotations
+
 import os
+
 import bpy
 
 offset = int(os.environ["OFFSET"]) if "OFFSET" in os.environ else 0
 limit = int(os.environ["LIMIT"]) if "LIMIT" in os.environ else 50
 
 
-def list_model_names(dir):
+def list_model_names(dir: os.PathLike | str):
     global offset, limit
     names = list(
         map(
@@ -14,7 +17,9 @@ def list_model_names(dir):
         )
     )
     return (
-        [] if len(names) <= offset else names[offset : min(offset + limit, len(names))]
+        []
+        if len(names) <= offset
+        else names[offset : min(offset + limit, len(names))]
     )
 
 

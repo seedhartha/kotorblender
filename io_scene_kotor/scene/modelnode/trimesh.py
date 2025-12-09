@@ -23,11 +23,11 @@ from mathutils import Vector
 
 from ...constants import (
     NULL,
-    UV_MAP_MAIN,
     UV_MAP_LIGHTMAP,
+    UV_MAP_MAIN,
+    MeshType,
     NodeType,
     RootType,
-    MeshType,
 )
 from ...utils import is_not_null
 from .. import material

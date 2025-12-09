@@ -23,8 +23,7 @@ import bpy
 from mathutils import Quaternion, Vector
 
 from ..constants import Classification
-from ..utils import find_objects, is_skin_mesh, is_char_bone, is_char_dummy
-
+from ..utils import find_objects, is_char_bone, is_char_dummy, is_skin_mesh
 from .animnode import AnimationNode
 
 

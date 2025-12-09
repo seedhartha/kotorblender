@@ -16,12 +16,16 @@
 #
 # ##### END GPL LICENSE BLOCK #####
 
+from typing import TYPE_CHECKING
+
 from bpy.types import PropertyGroup
-from bpy.props import StringProperty, BoolProperty
+
+if TYPE_CHECKING:
+    from bpy.props import BoolProperty, StringProperty
 
 
 class ImagePropertyGroup(PropertyGroup):
-    envmap: StringProperty(name="Environment Map")
-    bumpmap: StringProperty(name="Bumpmap")
-    additive: BoolProperty(name="Additive Blending")
-    decal: BoolProperty(name="Decal")
+    envmap: 'StringProperty(name="Environment Map")'
+    bumpmap: "StringProperty(name=Bumpmap)"
+    additive: 'BoolProperty(name="Additive Blending")'
+    decal: "BoolProperty(name=Decal)"

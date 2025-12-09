@@ -22,8 +22,9 @@ import bpy
 
 from mathutils import Matrix
 
-from ..constants import DummyType, MeshType, NodeType, Classification, NULL
-from ..utils import is_mdl_root, is_pwk_root, is_dwk_root, logger
+from ..constants import NULL, Classification, DummyType, MeshType, NodeType
+from ..utils import is_dwk_root, is_mdl_root, is_pwk_root, logger
+from . import armature
 from .animation import Animation
 from .modelnode.aabb import AabbNode
 from .modelnode.danglymesh import DanglymeshNode
@@ -34,8 +35,6 @@ from .modelnode.lightsaber import LightsaberNode
 from .modelnode.reference import ReferenceNode
 from .modelnode.skinmesh import SkinmeshNode
 from .modelnode.trimesh import TrimeshNode
-
-from . import armature
 
 
 class Model:

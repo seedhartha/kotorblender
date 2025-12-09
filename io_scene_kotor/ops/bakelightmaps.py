@@ -19,9 +19,9 @@
 import bpy
 
 from ..constants import MeshType
-from ..scene.modelnode.trimesh import UV_MAP_LIGHTMAP
 from ..scene.material import NodeName
-from ..utils import is_null, is_mesh_type
+from ..scene.modelnode.trimesh import UV_MAP_LIGHTMAP
+from ..utils import is_mesh_type, is_null
 
 
 class BakeLightmapsOperator(bpy.types.Operator):

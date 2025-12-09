@@ -20,7 +20,7 @@ import bpy
 
 from ..constants import MeshType
 from ..scene import material
-from ..utils import is_mdl_root, find_objects
+from ..utils import find_objects, is_mdl_root
 
 
 class KB_OT_rebuild_all_materials(bpy.types.Operator):
