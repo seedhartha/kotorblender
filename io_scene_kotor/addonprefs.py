@@ -16,25 +16,29 @@
 #
 # ##### END GPL LICENSE BLOCK #####
 
-from typing import TYPE_CHECKING
-
+from bpy.props import StringProperty
 from bpy.types import AddonPreferences
 
 from .constants import PACKAGE_NAME
-
-if TYPE_CHECKING:
-    from bpy.props import StringProperty
 
 DEF_TEXTURE_SEARCH_PATHS = "textures;../textures;../texturepacks/swpc_tex_tpa"
 DEF_LIGHTMAP_SEARCH_PATHS = "lightmaps;../lightmaps"
 
 
 class KotorBlenderAddonPreferences(AddonPreferences):
-    bl_idname = PACKAGE_NAME
+    bl_idname = PACKAGE_NAME  # type: ignore[assignment]
 
-    texture_search_paths: 'StringProperty(name="Texture Search Paths", description="Semicolon-separated list of paths. Can be relative to the imported layout or absolute.", default=DEF_TEXTURE_SEARCH_PATHS)'
+    texture_search_paths: StringProperty = StringProperty(  # type: ignore[assignment]
+        name="Texture Search Paths",
+        description="Semicolon-separated list of paths. Can be relative to the imported layout or absolute.",
+        default=DEF_TEXTURE_SEARCH_PATHS,
+    )
 
-    lightmap_search_paths: 'StringProperty(name="Lightmap Search Paths", description="Semicolon-separated list of paths. Can be relative to the imported layout or absolute.", default=DEF_LIGHTMAP_SEARCH_PATHS)'
+    lightmap_search_paths: StringProperty = StringProperty(  # type: ignore[assignment]
+        name="Lightmap Search Paths",
+        description="Semicolon-separated list of paths. Can be relative to the imported layout or absolute.",
+        default=DEF_LIGHTMAP_SEARCH_PATHS,
+    )
 
     def draw(self, context):
         layout = self.layout
