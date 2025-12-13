@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 
+from logging import getLogger
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,7 @@ from bpy.types import OperatorProperties, TOPBAR_MT_file_import, VIEW3D_MT_add, 
 
 if TYPE_CHECKING:
     from bpy.stub_internal.rna_enums import OperatorReturnItems
+
     # Depsgraph lives directly under bpy.types (see .venv_3.13/Lib/site-packages/bpy/types/__init__.pyi).
     from bpy.types import (
         Context,
@@ -48,6 +50,9 @@ except ImportError:
         import bpy
 
 
+logger = getLogger(__name__)
+
+
 class SceneMonitor:
     """Monitor Blender scene changes and notify connected clients."""
 
@@ -57,7 +62,6 @@ class SceneMonitor:
         self._last_transforms: dict[str, tuple] = {}
         self._last_properties: dict[str, dict[str, Any]] = {}
         self._last_materials: dict[str, dict[str, Any]] = {}
-        self._last_textures: dict[str, Any] = {}
         self._enabled: bool = False
 
     def start(self):
@@ -77,10 +81,9 @@ class SceneMonitor:
         bpy.app.timers.register(self._check_materials, first_interval=0.5)
 
         # Register handler for cursor location changes
-        if IN_BLENDER:
-            bpy.app.handlers.frame_change_post.append(self._on_frame_change)
+        bpy.app.handlers.frame_change_post.append(self._on_frame_change)
 
-        print("[kotorblender IPC] Scene monitor started")
+        logger.debug("[kotorblender IPC] Scene monitor started", exc_info=True)
 
     def stop(self):
         """Stop monitoring scene changes."""
@@ -97,19 +100,18 @@ class SceneMonitor:
             bpy.app.timers.unregister(self._check_selection)
         except ValueError:
             # Timer may already be unregistered (e.g., Blender shutting down)
-            pass
+            logger.debug("Timer may already be unregistered (e.g., Blender shutting down)", exc_info=True)
 
         try:
             bpy.app.timers.unregister(self._check_materials)
         except ValueError:
             # Timer may already be unregistered (e.g., Blender shutting down)
-            pass
+            logger.debug("Timer may already be unregistered (e.g., Blender shutting down)", exc_info=True)
 
-        if IN_BLENDER:
-            if self._on_frame_change in bpy.app.handlers.frame_change_post:
-                bpy.app.handlers.frame_change_post.remove(self._on_frame_change)
+        if self._on_frame_change in bpy.app.handlers.frame_change_post:
+            bpy.app.handlers.frame_change_post.remove(self._on_frame_change)
 
-        print("[kotorblender IPC] Scene monitor stopped")
+        logger.debug("[kotorblender IPC] Scene monitor stopped", exc_info=True)
 
     def _on_depsgraph_update(self, scene: Scene, depsgraph: Depsgraph) -> None:
         """Handle depsgraph update (object changes)."""
@@ -208,7 +210,7 @@ class SceneMonitor:
                     selected_runtime_ids.append(int(runtime_id))
                 except (TypeError, ValueError):
                     # Ignore objects with malformed runtime ids; selection list still valid
-                    pass
+                    logger.debug("Error appending runtime ID to selection list", exc_info=True)
 
         self._server.send_event(
             "selection_changed",
@@ -241,13 +243,13 @@ class SceneMonitor:
                 },
             },
         }
-        runtime_id = obj.get("holoruntime_id")
+        runtime_id = obj.get("kotor_runtime_id")
         if runtime_id is not None:
             try:
                 payload["runtime_id"] = int(runtime_id)
             except (TypeError, ValueError):
                 # Ignore invalid runtime id so transform event still emits
-                pass
+                logger.debug("Error appending runtime ID to transform event", exc_info=True)
         self._server.send_event("transform_changed", payload)
 
     def _send_instance_updated(
@@ -259,13 +261,13 @@ class SceneMonitor:
             "name": obj.name,
             "properties": changed_props,
         }
-        runtime_id: str | None = obj.get("holoruntime_id")
+        runtime_id: str | None = obj.get("kotor_runtime_id")
         if runtime_id is not None:
             try:
                 payload["runtime_id"] = int(runtime_id)
             except (TypeError, ValueError):
                 # Ignore invalid runtime id so instance update still emits
-                pass
+                logger.debug("Error appending runtime ID to instance update", exc_info=True)
         self._server.send_event("instance_updated", payload)
 
     def _snapshot_transform(
@@ -300,15 +302,15 @@ class SceneMonitor:
             assert material.node_tree is not None, "Material node tree is None"
             nodes: Nodes = material.node_tree.nodes
             # Find texture nodes
-            for node_name, node in nodes.items():
+            for node_key, node in nodes.items():
                 node_image: Image | None = getattr(node, "image", None)
                 if node.bl_idname == "ShaderNodeTexImage" and node_image is not None:
-                    node_name: str = node_name.lower()
-                    if "diffuse" in node_name or "base" in node_name:
+                    node_name_lower: str = node_key.lower()
+                    if "diffuse" in node_name_lower or "base" in node_name_lower:
                         snapshot["diffuse_texture"] = node_image.name
                         if node_image.filepath:
                             snapshot["diffuse_path"] = node_image.filepath
-                    elif "lightmap" in node_name or "light" in node_name:
+                    elif "lightmap" in node_name_lower or "light" in node_name_lower:
                         snapshot["lightmap_texture"] = node_image.name
                         if node_image.filepath:
                             snapshot["lightmap_path"] = node_image.filepath
@@ -461,13 +463,13 @@ if IN_BLENDER:
             for obj in list(context.selected_objects):
                 if "kotor_type" in obj:
                     obj_name = obj.name
+                    runtime_id = obj.get("kotor_runtime_id")
 
                     # Delete object
                     bpy.data.objects.remove(obj, do_unlink=True)
 
                     # Send event to external tools
-                    if server and obj is not None:
-                        runtime_id = obj.get("kotor_runtime_id")
+                    if server:
                         server.send_event(
                             "instance_removed",
                             {
@@ -548,8 +550,8 @@ if IN_BLENDER:
         bl_label = "IPC Client Session (.json)"
         bl_options = {"REGISTER", "UNDO"}
 
-        filepath: StringProperty = StringProperty(subtype="FILE_PATH")  # pyright: ignore[reportCallIssue]
-        filter_glob: StringProperty = StringProperty(default="*.json", options={"HIDDEN"})  # pyright: ignore[reportCallIssue]
+        filepath = StringProperty(subtype="FILE_PATH")  # pyright: ignore[reportCallIssue]
+        filter_glob = StringProperty(default="*.json", options={"HIDDEN"})  # pyright: ignore[reportCallIssue]
 
         def execute(self, context: Context) -> set[OperatorReturnItems]:
             path = Path(str(self.filepath))
@@ -583,7 +585,7 @@ if IN_BLENDER:
         def invoke(self, context: Context, event: Event) -> set[OperatorReturnItems]:
             if not self.filepath:
                 temp_path = Path(Path.home(), "kotor_ipc_session.json")
-                self.filepath = StringProperty(default=str(temp_path))  # pyright: ignore[reportCallIssue]
+                self.filepath = str(temp_path)  # type: ignore[assignment]
             assert context.window_manager is not None, "Window manager is None"
             context.window_manager.fileselect_add(self)
             return {"RUNNING_MODAL"}

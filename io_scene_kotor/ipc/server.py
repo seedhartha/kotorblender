@@ -18,7 +18,6 @@ import json
 import queue
 import socket
 import threading
-import traceback
 
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -35,6 +34,10 @@ except ImportError:
         bpy = None
     else:
         import bpy
+
+from logging import getLogger
+
+logger = getLogger(__name__)
 
 
 class IPCServer:
@@ -138,7 +141,7 @@ class IPCServer:
             try:
                 self._client.close()
             except OSError:
-                pass
+                logger.debug("Error closing client socket", exc_info=True)
             self._client = None
 
         # Close server socket
@@ -146,7 +149,7 @@ class IPCServer:
             try:
                 self._socket.close()
             except OSError:
-                pass
+                logger.debug("Error closing server socket", exc_info=True)
             self._socket = None
 
         # Unregister timer
@@ -154,7 +157,7 @@ class IPCServer:
             try:
                 bpy.app.timers.unregister(self._process_commands)
             except ValueError:
-                pass  # Timer not registered
+                logger.debug("Timer not registered", exc_info=True)
 
         print("[kotorblender IPC] Server stopped")
 
@@ -179,7 +182,7 @@ class IPCServer:
             data = json.dumps(notification) + "\n"
             self._client.sendall(data.encode("utf-8"))
         except (socket.error, OSError) as e:
-            print(f"[kotorblender IPC] Error sending event: {e}")
+            logger.debug(f"[kotorblender IPC] Error sending event: {e}", exc_info=True)
 
     def _listen_loop(self):
         """Background thread for accepting connections and receiving data."""
@@ -190,12 +193,12 @@ class IPCServer:
                     assert self._socket is not None, "Socket was not set before listen loop was started."
                     self._client, addr = self._socket.accept()
                     self._client.settimeout(1.0)
-                    print(f"[kotorblender IPC] Client connected from {addr}")
+                    logger.debug(f"[kotorblender IPC] Client connected from {addr}", exc_info=True)
                 except socket.timeout:
                     continue
                 except (socket.error, OSError) as e:
                     if self._running:
-                        print(f"[kotorblender IPC] Accept error: {e}")
+                        logger.debug(f"[kotorblender IPC] Accept error: {e}", exc_info=True)
                     continue
 
             # Receive data from client
@@ -204,7 +207,7 @@ class IPCServer:
                 try:
                     data = self._client.recv(self.BUFFER_SIZE)
                     if not data:
-                        print("[kotorblender IPC] Client disconnected")
+                        logger.debug("[kotorblender IPC] Client disconnected", exc_info=True)
                         self._client.close()
                         self._client = None
                         break
@@ -221,7 +224,7 @@ class IPCServer:
                     continue
                 except (socket.error, OSError) as e:
                     if self._running:
-                        print(f"[kotorblender IPC] Receive error: {e}")
+                        logger.debug(f"[kotorblender IPC] Receive error: {e}", exc_info=True)
                     if self._client:
                         self._client.close()
                         self._client = None
@@ -235,7 +238,7 @@ class IPCServer:
         try:
             data = json.loads(message)
         except json.JSONDecodeError as e:
-            print(f"[kotorblender IPC] Invalid JSON: {e}")
+            logger.debug(f"[kotorblender IPC] Invalid JSON: {e}", exc_info=True)
             return
 
         request_id = data.get("id")
@@ -297,7 +300,7 @@ class IPCServer:
             result = handler(params)
             return {"result": result}
         except Exception as e:
-            traceback.print_exc()
+            logger.debug(f"[kotorblender IPC] Error executing command: {e}", exc_info=True)
             return {
                 "error": {
                     "code": -32603,
@@ -320,7 +323,7 @@ class IPCServer:
             data = json.dumps(rpc_response) + "\n"
             self._client.sendall(data.encode("utf-8"))
         except (socket.error, OSError) as e:
-            print(f"[kotorblender IPC] Error sending response: {e}")
+            logger.debug(f"[kotorblender IPC] Error sending response: {e}", exc_info=True)
 
     def _register_default_handlers(self):
         """Register default command handlers."""

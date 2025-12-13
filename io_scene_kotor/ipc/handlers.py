@@ -10,7 +10,9 @@ within Blender, including instances, rooms, layout elements, and materials.
 from __future__ import annotations
 
 import math
+import mathutils
 
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +34,10 @@ except ImportError:
         import bpy
 
         from bpy import context as bpy_context, data as bpy_data
+
+from logging import getLogger
+
+logger = getLogger(__name__)
 
 
 if TYPE_CHECKING:
@@ -290,7 +296,7 @@ def _tag_runtime_id(obj_name: str | None, runtime_id: Any) -> None:
         obj: Object = bpy_data.objects[obj_name]
         obj["kotor_runtime_id"] = int(runtime_id)
     except (KeyError, ValueError, TypeError):
-        pass
+        logger.debug("Error tagging runtime ID", exc_info=True)
 
 
 def _notify_instance_added(obj_name: str | None, instance_data: dict[str, Any]) -> None:
@@ -300,16 +306,19 @@ def _notify_instance_added(obj_name: str | None, instance_data: dict[str, Any]) 
     try:
         from io_scene_kotor.ipc.server import get_server
     except ImportError:
+        logger.debug("IPC server not available", exc_info=True)
         return
     server: IPCServer | None = get_server()
-    if server:
-        payload: dict[str, Any] = {
-            "name": obj_name,
-            "instance": instance_data,
-        }
-        if "runtime_id" in instance_data:
-            payload["runtime_id"] = instance_data["runtime_id"]
-        server.send_event("instance_added", payload)
+    if server is None:
+        logger.debug("IPC server not available", exc_info=True)
+        return
+    payload: dict[str, Any] = {
+        "name": obj_name,
+        "instance": instance_data,
+    }
+    if "runtime_id" in instance_data:
+        payload["runtime_id"] = instance_data["runtime_id"]
+    server.send_event("instance_added", payload)
 
 
 # =============================================================================
@@ -374,7 +383,6 @@ def _handle_update_instance(params: dict[str, Any]) -> bool:
         obj.rotation_euler = (0, 0, properties["bearing"])
 
     if "orientation" in properties:
-        import mathutils
         ori: dict[str, float] = properties["orientation"]
         obj.rotation_quaternion = mathutils.Quaternion((ori.get("w", 1), ori.get("x", 0), ori.get("y", 0), ori.get("z", 0)))
 
@@ -881,7 +889,6 @@ def _update_cursor_visibility(show: bool):
                         spec.loader.exec_module(predefined)
 
                         # Write cursor MDL/MDX to temp files
-                        import tempfile
 
                         with tempfile.NamedTemporaryFile(mode="wb", suffix=".mdl", delete=False) as mdl_file:
                             mdl_file.write(predefined.CURSOR_MDL_DATA)
@@ -909,9 +916,9 @@ def _update_cursor_visibility(show: bool):
                             Path(mdl_temp).unlink()
                             Path(mdx_temp).unlink()
                         except Exception:
-                            pass
+                            logger.debug("Error cleaning up temp files", exc_info=True)
             except Exception as e:
-                print(f"[kotorblender IPC] Error loading cursor model: {e}")
+                logger.debug(f"[kotorblender IPC] Error loading cursor model: {e}", exc_info=True)
                 # Fallback: create a simple cube as cursor
                 bpy.ops.mesh.primitive_cube_add(size=0.5, location=bpy_context.scene.cursor.location)  # pyright: ignore[reportOptionalMemberAccess, reportOperatorIssue]
                 cursor_obj = bpy_context.active_object
@@ -955,8 +962,6 @@ def _handle_set_camera_view(params: dict) -> bool:
 
                         # Set rotation if provided
                         if "yaw" in params or "pitch" in params:
-                            import mathutils
-
                             yaw = params.get("yaw", 0.0)
                             pitch = params.get("pitch", math.pi / 2)
                             # Convert to Blender's view rotation

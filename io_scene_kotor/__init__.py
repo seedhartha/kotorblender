@@ -104,6 +104,10 @@ from .ui.props.object import ObjectPropertyGroup
 from .ui.props.pathconnection import PathConnectionPropertyGroup
 from .ui.props.scene import ScenePropertyGroup
 
+from logging import getLogger
+
+logger = getLogger(__name__)
+
 bl_info = {
     "name": "KotorBlender",
     "author": "seedhartha",
@@ -258,14 +262,14 @@ def unregister():
         from .ipc.sync import unregister_sync_operators
         unregister_sync_operators()
     except ImportError:
-        pass  # IPC module not available
+        logger.debug("IPC module not available", exc_info=True)
 
     # Stop IPC server if running
     try:
         from .ipc import stop_ipc_server
         stop_ipc_server()
     except ImportError:
-        pass
+        logger.debug("IPC module not available", exc_info=True)
 
     bpy.types.TOPBAR_MT_file_export.remove(menu_func_export_pth)
     bpy.types.TOPBAR_MT_file_export.remove(menu_func_export_lyt)
