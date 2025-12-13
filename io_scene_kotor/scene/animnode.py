@@ -20,8 +20,8 @@ import sys
 
 import bpy
 
-from ..constants import NodeType, ANIM_REST_POSE_OFFSET
-from ..utils import time_to_frame, frame_to_time, is_close
+from ..constants import ANIM_REST_POSE_OFFSET, NodeType
+from ..utils import frame_to_time, is_close, time_to_frame
 
 
 class Property:

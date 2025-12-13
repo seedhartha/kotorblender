@@ -19,7 +19,6 @@
 from struct import pack, unpack
 
 from ..binwriter import BinaryWriter
-
 from .types import *
 
 

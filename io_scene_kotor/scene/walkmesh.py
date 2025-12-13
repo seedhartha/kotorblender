@@ -17,7 +17,7 @@
 # ##### END GPL LICENSE BLOCK #####
 
 from ..constants import WalkmeshType
-from ..utils import is_pwk_root, is_dwk_root
+from ..utils import is_dwk_root, is_pwk_root
 from .model import Model
 from .modelnode.dummy import DummyNode
 

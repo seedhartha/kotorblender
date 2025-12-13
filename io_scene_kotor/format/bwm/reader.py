@@ -21,9 +21,7 @@ from ...scene.modelnode.aabb import AabbNode
 from ...scene.modelnode.dummy import DummyNode
 from ...scene.modelnode.trimesh import FaceList
 from ...scene.walkmesh import Walkmesh
-
 from ..binreader import BinaryReader
-
 from .types import *
 
 

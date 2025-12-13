@@ -104,6 +104,10 @@ from .ui.props.object import ObjectPropertyGroup
 from .ui.props.pathconnection import PathConnectionPropertyGroup
 from .ui.props.scene import ScenePropertyGroup
 
+from logging import getLogger
+
+logger = getLogger(__name__)
+
 bl_info = {
     "name": "KotorBlender",
     "author": "seedhartha",
@@ -244,8 +248,29 @@ def register():
 
     bpy.types.TOPBAR_MT_editor_menus.append(menu_func_kotor)
 
+    # Register IPC sync operators (for external tool integration)
+    try:
+        from .ipc.sync import register_sync_operators
+        register_sync_operators()
+    except ImportError:
+        pass  # IPC module not available
+
 
 def unregister():
+    # Unregister IPC sync operators
+    try:
+        from .ipc.sync import unregister_sync_operators
+        unregister_sync_operators()
+    except ImportError:
+        logger.debug("IPC module not available", exc_info=True)
+
+    # Stop IPC server if running
+    try:
+        from .ipc import stop_ipc_server
+        stop_ipc_server()
+    except ImportError:
+        logger.debug("IPC module not available", exc_info=True)
+
     bpy.types.TOPBAR_MT_file_export.remove(menu_func_export_pth)
     bpy.types.TOPBAR_MT_file_export.remove(menu_func_export_lyt)
     bpy.types.TOPBAR_MT_file_export.remove(menu_func_export_mdl)

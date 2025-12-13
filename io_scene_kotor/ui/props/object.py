@@ -18,9 +18,8 @@
 
 import bpy
 
-from ...constants import Classification, DummyType, MeshType, NULL
+from ...constants import NULL, Classification, DummyType, MeshType
 from ...scene.modelnode.light import LightNode
-
 from .anim import AnimPropertyGroup
 from .lensflare import LensFlarePropertyGroup
 from .pathconnection import PathConnectionPropertyGroup

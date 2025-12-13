@@ -20,12 +20,11 @@ import bpy
 
 from ..constants import MeshType
 from ..utils import (
-    is_null,
-    is_not_null,
-    is_char_dummy,
-    is_char_bone,
-    is_mesh_type,
     is_aabb_mesh,
+    is_char_bone,
+    is_char_dummy,
+    is_mesh_type,
+    is_null,
 )
 
 

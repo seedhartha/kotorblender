@@ -25,10 +25,10 @@ from ..format.bwm.reader import BwmReader
 from ..format.bwm.writer import BwmWriter
 from ..format.mdl.reader import MdlReader
 from ..format.mdl.writer import MdlWriter
-from ..scene.modelnode.aabb import AabbNode
 from ..scene.model import Model
+from ..scene.modelnode.aabb import AabbNode
 from ..scene.walkmesh import Walkmesh
-from ..utils import is_mdl_root, is_pwk_root, is_dwk_root, find_objects
+from ..utils import find_objects, is_dwk_root, is_mdl_root, is_pwk_root
 
 
 def load_mdl(operator, filepath, options, position=(0.0, 0.0, 0.0)):

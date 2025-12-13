@@ -16,8 +16,8 @@
 #
 # ##### END GPL LICENSE BLOCK #####
 
-from bpy.types import AddonPreferences
 from bpy.props import StringProperty
+from bpy.types import AddonPreferences
 
 from .constants import PACKAGE_NAME
 
@@ -26,15 +26,15 @@ DEF_LIGHTMAP_SEARCH_PATHS = "lightmaps;../lightmaps"
 
 
 class KotorBlenderAddonPreferences(AddonPreferences):
-    bl_idname = PACKAGE_NAME
+    bl_idname = PACKAGE_NAME  # type: ignore[assignment]
 
-    texture_search_paths: StringProperty(
+    texture_search_paths: StringProperty = StringProperty(  # type: ignore[assignment]
         name="Texture Search Paths",
         description="Semicolon-separated list of paths. Can be relative to the imported layout or absolute.",
         default=DEF_TEXTURE_SEARCH_PATHS,
     )
 
-    lightmap_search_paths: StringProperty(
+    lightmap_search_paths: StringProperty = StringProperty(  # type: ignore[assignment]
         name="Lightmap Search Paths",
         description="Semicolon-separated list of paths. Can be relative to the imported layout or absolute.",
         default=DEF_LIGHTMAP_SEARCH_PATHS,

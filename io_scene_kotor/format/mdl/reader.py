@@ -22,7 +22,7 @@ from math import sqrt
 
 from mathutils import Matrix, Quaternion, Vector
 
-from ...constants import NodeType, NULL
+from ...constants import NULL, NodeType
 from ...scene.animation import Animation
 from ...scene.animnode import AnimationNode
 from ...scene.model import Model
@@ -36,9 +36,7 @@ from ...scene.modelnode.reference import ReferenceNode
 from ...scene.modelnode.skinmesh import SkinmeshNode
 from ...scene.modelnode.trimesh import FaceList, TrimeshNode
 from ...utils import logger
-
 from ..binreader import BinaryReader
-
 from .types import *
 
 MDL_OFFSET = 12
